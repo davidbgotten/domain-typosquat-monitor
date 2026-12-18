@@ -105,6 +105,9 @@ def main(argv: Sequence[str] | None = None, out: TextIO | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     _configure_logging(args.verbose)
+    if (out is None):
+        sys.stdout.reconfigure(encoding="utf-8")
+        out = sys.stdout
     try:
         return args.handler(args, out or sys.stdout)
     except ValueError as exc:
