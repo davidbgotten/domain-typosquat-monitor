@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- typosquat-monitor ---
+# Lokal historikk og skanneresultater skal aldri committes.
+data/
+*.db
+*.sqlite
+*.sqlite3
