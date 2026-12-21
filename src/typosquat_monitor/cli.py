@@ -7,6 +7,7 @@ without going through ``argparse``.
 
 from __future__ import annotations
 
+from typosquat_monitor.resolver import resolve
 import argparse
 import json
 import logging
@@ -72,6 +73,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     gen.set_defaults(handler=_cmd_generate)
 
+    chk = sub.add_parser("check", help="list look-alike domains that are live in DNS")
+    chk.add_argument("domain", help ="domain to protect, e.g example.com")
+    chk.add_argument("-t", "--technique", dest="techniques", action="append", type=_technique, metavar="NAME", help="only use this technique (repeatable)",)
+    chk.set_defaults(handler=_cmd_check)
     return parser
 
 
@@ -92,6 +97,14 @@ def _cmd_generate(args: argparse.Namespace, out: TextIO) -> int:
     candidates = generate(args.domain, techniques=args.techniques, tlds=args.tlds)
     _write_candidates(candidates, args.format, out)
     logger.info("%d candidates generated", len(candidates))
+    return EXIT_OK
+
+def _cmd_check(args: argparse.Namespace, out: TextIO) -> int:
+    candidates = generate(args.domain, techniques=args.techniques)
+    for c in candidates:
+        ips = resolve(c.domain)
+        if ips:
+            out.write(f"{c.domain}  {', '.join(ips)}\n")
     return EXIT_OK
 
 
