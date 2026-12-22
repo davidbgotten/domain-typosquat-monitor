@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 import json
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -60,7 +60,10 @@ def test_command_is_required() -> None:
 
 @pytest.mark.parametrize(
     ("registered", "expected"),
-    [(datetime(2026, 12, 19), "2026-12-19"), (None, "unknown")],
+        [
+        (datetime(2000, 1, 1, tzinfo=timezone.utc), "2000-01-01  risk: low (20)"),
+        (None, "unknown  risk: low (30)"),
+    ],
 )
 def test_check_prints_only_live_domains(
     monkeypatch: pytest.MonkeyPatch, registered: datetime | None, expected: str
@@ -81,3 +84,12 @@ def test_check_prints_nothing_when_no_domain_is_live(monkeypatch: pytest.MonkeyP
     code, output = run("check", "example.com", "-t", "omission")
     assert code == 0
     assert output == ""
+
+def test_check_marks_new_domain_as_high_risk(monkeypatch: pytest.MonkeyPatch) -> None:
+    three_days_ago = datetime.now(timezone.utc) - timedelta(days=3)
+    monkeypatch.setattr("typosquat_monitor.cli.resolve", lambda domain: ["192.0.2.1"])
+    monkeypatch.setattr("typosquat_monitor.cli.registration_date", lambda domain: three_days_ago)
+    monkeypatch.setattr("typosquat_monitor.cli.RDAP_PAUSE_SECONDS", 0)
+    code, output = run("check", "example.com", "-t", "omission")
+    assert code == 0
+    assert "risk: high (70)" in output
