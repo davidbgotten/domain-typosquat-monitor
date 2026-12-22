@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+from datetime import datetime
 
 import pytest
 
@@ -57,14 +58,22 @@ def test_command_is_required() -> None:
         run()
     assert exc.value.code == 2
 
-def test_check_prints_only_live_domains(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("registered", "expected"),
+    [(datetime(2026, 12, 19), "2026-12-19"), (None, "unknown")],
+)
+def test_check_prints_only_live_domains(
+    monkeypatch: pytest.MonkeyPatch, registered: datetime | None, expected: str
+) -> None:
     def fake_resolve(domain: str) -> list[str]:
         return ["192.0.2.1", "192.0.2.2"] if domain == "exmple.com" else []
 
     monkeypatch.setattr("typosquat_monitor.cli.resolve", fake_resolve)
+    monkeypatch.setattr("typosquat_monitor.cli.registration_date", lambda domain: registered)
+    monkeypatch.setattr("typosquat_monitor.cli.RDAP_PAUSE_SECONDS", 0)
     code, output = run("check", "example.com", "-t", "omission")
     assert code == 0
-    assert output == "exmple.com  192.0.2.1, 192.0.2.2\n"
+    assert output == f"exmple.com  192.0.2.1, 192.0.2.2  registered: {expected}\n"
 
 
 def test_check_prints_nothing_when_no_domain_is_live(monkeypatch: pytest.MonkeyPatch) -> None:

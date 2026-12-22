@@ -7,11 +7,13 @@ without going through ``argparse``.
 
 from __future__ import annotations
 
+from typosquat_monitor.rdap import registration_date
 from typosquat_monitor.resolver import resolve
 import argparse
 import json
 import logging
 import sys
+import time
 from collections.abc import Sequence
 from dataclasses import asdict
 from typing import TextIO
@@ -22,6 +24,7 @@ from typosquat_monitor.models import Candidate, Technique
 
 EXIT_OK = 0
 EXIT_USAGE = 2
+RDAP_PAUSE_SECONDS = 1
 
 logger = logging.getLogger("typosquat_monitor")
 
@@ -104,7 +107,10 @@ def _cmd_check(args: argparse.Namespace, out: TextIO) -> int:
     for c in candidates:
         ips = resolve(c.domain)
         if ips:
-            out.write(f"{c.domain}  {', '.join(ips)}\n")
+            registered = registration_date(c.domain)
+            date_text = registered.date().isoformat() if registered else "unknown"
+            out.write(f"{c.domain}  {', '.join(ips)}  registered: {date_text}\n")
+            time.sleep(RDAP_PAUSE_SECONDS)  # avoid hammering RDAP servers
     return EXIT_OK
 
 
