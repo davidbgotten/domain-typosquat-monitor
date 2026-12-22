@@ -1,5 +1,4 @@
 import json
-import urllib.error
 import urllib.request
 from datetime import datetime
 
@@ -11,7 +10,7 @@ def registration_date(domain: str) -> datetime | None:
     try:
         with urllib.request.urlopen(RDAP_URL + domain, timeout=10) as response:
             data = json.load(response)
-    except (urllib.error.URLError, TimeoutError):
+    except (OSError, ValueError):
         return None
 
     for event in data.get("events", []):
