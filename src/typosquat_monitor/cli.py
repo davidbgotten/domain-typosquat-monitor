@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typosquat_monitor.rdap import registration_date
 from typosquat_monitor.resolver import resolve
+from typosquat_monitor.risk import risk_level, risk_score
 import argparse
 import json
 import logging
@@ -16,6 +17,7 @@ import sys
 import time
 from collections.abc import Sequence
 from dataclasses import asdict
+from datetime import datetime, timezone
 from typing import TextIO
 
 from typosquat_monitor import __version__
@@ -104,12 +106,17 @@ def _cmd_generate(args: argparse.Namespace, out: TextIO) -> int:
 
 def _cmd_check(args: argparse.Namespace, out: TextIO) -> int:
     candidates = generate(args.domain, techniques=args.techniques)
+    now = datetime.now(timezone.utc)
     for c in candidates:
         ips = resolve(c.domain)
         if ips:
             registered = registration_date(c.domain)
             date_text = registered.date().isoformat() if registered else "unknown"
-            out.write(f"{c.domain}  {', '.join(ips)}  registered: {date_text}\n")
+            score = risk_score(c.technique, registered, now)
+            level = risk_level(score)
+            out.write(
+                f"{c.domain}  {', '.join(ips)}  registered: {date_text}  risk: {level} ({score})\n"
+            )
             time.sleep(RDAP_PAUSE_SECONDS)  # avoid hammering RDAP servers
     return EXIT_OK
 
