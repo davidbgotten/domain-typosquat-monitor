@@ -10,6 +10,9 @@ import pytest
 
 from typosquat_monitor.cli import main
 
+@pytest.fixture(autouse=True)
+def use_temp_folder(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    monkeypatch.chdir(tmp_path)
 
 def run(*argv: str) -> tuple[int, str]:
     out = io.StringIO()
@@ -76,7 +79,7 @@ def test_check_prints_only_live_domains(
     monkeypatch.setattr("typosquat_monitor.cli.RDAP_PAUSE_SECONDS", 0)
     code, output = run("check", "example.com", "-t", "omission")
     assert code == 0
-    assert output == f"exmple.com  192.0.2.1, 192.0.2.2  registered: {expected}\n"
+    assert output == f"exmple.com  192.0.2.1, 192.0.2.2  registered: {expected}  NEW\n"
 
 
 def test_check_prints_nothing_when_no_domain_is_live(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -93,3 +96,12 @@ def test_check_marks_new_domain_as_high_risk(monkeypatch: pytest.MonkeyPatch) ->
     code, output = run("check", "example.com", "-t", "omission")
     assert code == 0
     assert "risk: high (70)" in output
+
+def test_check_marks_domain_as_new_only_the_first_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("typosquat_monitor.cli.resolve", lambda domain: ["192.0.2.1"])
+    monkeypatch.setattr("typosquat_monitor.cli.registration_date", lambda domain: None)
+    monkeypatch.setattr("typosquat_monitor.cli.RDAP_PAUSE_SECONDS", 0)
+    _, first = run("check", "example.com", "-t", "omission")
+    _, second = run("check", "example.com", "-t", "omission")
+    assert "NEW" in first
+    assert "NEW" not in second
