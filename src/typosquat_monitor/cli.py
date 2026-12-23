@@ -7,10 +7,6 @@ without going through ``argparse``.
 
 from __future__ import annotations
 
-from typosquat_monitor.rdap import registration_date
-from typosquat_monitor.resolver import resolve
-from typosquat_monitor.risk import risk_level, risk_score
-from typosquat_monitor.storage import open_db, save_finding
 import argparse
 import json
 import logging
@@ -25,6 +21,11 @@ from typing import TextIO
 from typosquat_monitor import __version__
 from typosquat_monitor.generator import generate
 from typosquat_monitor.models import Candidate, Technique
+from typosquat_monitor.rdap import registration_date
+from typosquat_monitor.resolver import resolve
+from typosquat_monitor.risk import risk_level, risk_score
+from typosquat_monitor.storage import open_db, save_finding
+
 
 EXIT_OK = 0
 EXIT_USAGE = 2
