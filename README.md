@@ -8,6 +8,9 @@ risk and alerts you when a new one appears.
 
 No runtime dependencies outside the Python standard library.
 
+**[Try the interactive demo](https://davidbgotten.github.io/domain-typosquat-monitor/)**, which
+shows how it works in the browser with simulated DNS answers and dates.
+
 ## What it does
 
 1. **Generates** look-alike domains with six techniques, fully offline.
