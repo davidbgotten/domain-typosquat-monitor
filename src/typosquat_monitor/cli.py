@@ -28,6 +28,8 @@ from typosquat_monitor.models import Candidate, Technique
 
 EXIT_OK = 0
 EXIT_USAGE = 2
+EXIT_ALERT = 3
+ALERT_MIN_SCORE = 40
 RDAP_PAUSE_SECONDS = 1
 
 logger = logging.getLogger("typosquat_monitor")
@@ -84,6 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
     chk.add_argument("domain", help ="domain to protect, e.g example.com")
     chk.add_argument("-t", "--technique", dest="techniques", action="append", type=_technique, metavar="NAME", help="only use this technique (repeatable)",)
     chk.add_argument("--db", default="history.db", help="history file (default: %(default)s)")
+    chk.add_argument("--alert", action="store_true", help="only show new domains with medium or high risk")
     chk.set_defaults(handler=_cmd_check)
     return parser
 
@@ -110,6 +113,7 @@ def _cmd_generate(args: argparse.Namespace, out: TextIO) -> int:
 def _cmd_check(args: argparse.Namespace, out: TextIO) -> int:
     candidates = generate(args.domain, techniques=args.techniques)
     now = datetime.now(timezone.utc)
+    alerts = 0
     with closing(open_db(args.db)) as db:
         for c in candidates:
             ips = resolve(c.domain)
@@ -120,11 +124,17 @@ def _cmd_check(args: argparse.Namespace, out: TextIO) -> int:
                 level = risk_level(score)
                 is_new = save_finding(db, c.domain, score, now)
                 new_text = "  NEW" if is_new else ""
-                out.write(
-                    f"{c.domain}  {', '.join(ips)}  registered: {date_text}"
-                    f"  risk: {level} ({score}){new_text}\n"
-                )
+                is_alert = is_new and score >= ALERT_MIN_SCORE
+                if is_alert:
+                    alerts += 1
+                if is_alert or not args.alert:
+                    out.write(
+                        f"{c.domain}  {', '.join(ips)}  registered: {date_text}"
+                        f"  risk: {level} ({score}){new_text}\n"
+                    )
                 time.sleep(RDAP_PAUSE_SECONDS)  # avoid hammering RDAP servers
+    if args.alert and alerts > 0:
+        return EXIT_ALERT
     return EXIT_OK
 
 

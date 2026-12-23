@@ -105,3 +105,26 @@ def test_check_marks_domain_as_new_only_the_first_time(monkeypatch: pytest.Monke
     _, second = run("check", "example.com", "-t", "omission")
     assert "NEW" in first
     assert "NEW" not in second
+
+def test_alert_reports_new_risky_domain_only_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    three_days_ago = datetime.now(timezone.utc) - timedelta(days=3)
+    monkeypatch.setattr("typosquat_monitor.cli.resolve", lambda domain: ["192.0.2.1"])
+    monkeypatch.setattr("typosquat_monitor.cli.registration_date", lambda domain: three_days_ago)
+    monkeypatch.setattr("typosquat_monitor.cli.RDAP_PAUSE_SECONDS", 0)
+
+    code, output = run("check", "example.com", "-t", "omission", "--alert")
+    assert code == 3
+    assert "risk: high (70)" in output
+
+    code, output = run("check", "example.com", "-t", "omission", "--alert")
+    assert code == 0
+    assert output == ""
+
+
+def test_alert_ignores_low_risk(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("typosquat_monitor.cli.resolve", lambda domain: ["192.0.2.1"])
+    monkeypatch.setattr("typosquat_monitor.cli.registration_date", lambda domain: None)
+    monkeypatch.setattr("typosquat_monitor.cli.RDAP_PAUSE_SECONDS", 0)
+    code, output = run("check", "example.com", "-t", "omission", "--alert")
+    assert code == 0
+    assert output == ""
