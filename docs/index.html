@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Look-alike domain monitor</title>
+<meta name="description" content="Interactive demo of a Python tool that finds typosquatting and phishing look-alikes of a domain, scores the risk and alerts on new ones.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232342c4'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23fff'/%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%23fff' stroke-opacity='.5'/%3E%3Ccircle cx='24' cy='8.5' r='3.5' fill='%23ffd23f'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a1030);--ink:light-dark(#10163a,#eef1ff);--soft:light-dark(#525a80,#a9b3dc);--line:light-dark(#d5daee,#29346c);--act:light-dark(#2342c4,#9db0ff);--blue:#2342c4;--sun:#ffd23f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.in{max-width:1240px;margin:auto}
+h1,h2,h3{line-height:1.08;margin:0;text-wrap:balance;letter-spacing:-.015em}
+h1{font-size:clamp(34px,4.6vw,52px)}h2{font-size:clamp(27px,3.2vw,38px)}h3{font-size:19px;letter-spacing:0;line-height:1.25}
+p{margin:0;max-width:62ch}a{color:inherit;text-underline-offset:3px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:8px;border:0;padding:0 18px;font-weight:700}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+main :focus-visible,footer :focus-visible{outline-color:var(--act)}
+#hero{background:var(--blue);color:#fff}
+#hero .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(24px,4vw,64px);align-items:center}
+form{display:flex;gap:8px;margin:24px 0 6px;flex-wrap:wrap}
+form label{flex-basis:100%;font-weight:500}
+#domain{flex:1 1 200px;min-height:50px;border:0;border-radius:8px;padding:0 16px;background:#fff;color:#10163a;font-size:18px}
+form button{background:var(--sun);color:#10163a;min-height:50px}
+#err{color:var(--sun);min-height:1.5em;font-weight:500}
+#count{font-size:20px;line-height:1.35;margin-bottom:22px}
+#pick{border-top:1px solid #ffffff55;padding-top:18px;min-height:216px}
+#pick strong{display:block;font-size:clamp(25px,2.8vw,34px);line-height:1.15;overflow-wrap:anywhere;margin-bottom:4px}
+#pick mark{background:var(--sun);color:#10163a;border-radius:4px;padding:0 .08em}
+#pick dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 0;margin:12px 0 0}
+#pick dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+#pick .sum{font-weight:700;border-top:1px solid #ffffff55;padding-top:6px;margin-top:2px}
+#rings{width:100%;display:block;max-width:640px;margin:auto;overflow:visible}
+#rings circle.d{cursor:pointer;transition:opacity .2s}
+#rings .hit{fill:transparent;cursor:pointer}
+@keyframes in{from{opacity:0}}@keyframes halo{50%{stroke-opacity:.15}}
+#rings.go g{animation:in .5s backwards}#rings .new{animation:halo 1.8s infinite}
+#tech{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px}
+#tech button{background:#ffffff1f;color:#fff;font-weight:500;padding:0 14px;font-size:15px}
+#tech button[aria-pressed=true]{background:#fff;color:var(--blue)}
+.note{font-size:15px;margin-top:14px;text-align:center;max-width:none;color:#dfe5ff}
+.top{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;justify-content:space-between;margin-bottom:18px}
+.top>div:last-child{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+.soft{color:var(--soft)}
+.solid{background:var(--blue);color:#fff}
+.tick{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.tick input{width:20px;height:20px;accent-color:var(--blue)}
+pre{margin:0 0 14px;background:#10163a;color:#eef1ff;border-radius:8px;padding:14px 18px;font:15px/1.6 ui-monospace,Consolas,monospace;overflow-x:auto}
+pre b{color:var(--sun)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:15px;color:var(--soft);font-weight:500;padding:8px 10px 8px 0}
+td{border-top:1px solid var(--line);padding:4px 10px 4px 0}
+td:nth-child(2){white-space:nowrap}td button{font-variant-numeric:normal;background:none;padding:0;text-align:left;font-weight:700;overflow-wrap:anywhere;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+.tag{background:var(--sun);color:#10163a;border-radius:4px;padding:1px 7px;font-size:14px;font-weight:700;margin-left:8px;white-space:nowrap}
+.bar{display:grid;grid-template-columns:7.2em minmax(0,1fr);gap:12px;align-items:center}
+.bar i{height:12px;border-radius:3px;background:var(--act)}.bar i.hot{background:var(--sun);box-shadow:inset 0 0 0 1px #10163a55}
+th:last-child,td:last-child{width:42%;padding-right:0}
+#calc{color-scheme:light;background:var(--sun);color:#10163a}
+#calc .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 64px;align-items:center}
+#calc p{margin-top:12px}
+#calc output{display:block;font-size:clamp(80px,13vw,150px);line-height:.95;font-weight:700;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+#calc .lvl{font-size:22px;font-weight:700}
+#age{width:100%;height:44px;accent-color:var(--blue);margin:0}
+#calc .f{margin-top:18px}#calc .f label b{font-variant-numeric:tabular-nums}
+#calc :focus-visible{outline-color:var(--blue)}
+.track{position:relative;height:16px;background:#10163a26;border-radius:4px;margin:14px 0 26px}
+.track i{position:absolute;inset:0 auto 0 0;background:#10163a;border-radius:4px;transition:width .15s}
+.track span{position:absolute;top:20px;font-size:14px;transform:translateX(-50%);white-space:nowrap}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:28px;list-style:none;margin:30px 0 0;padding:0}
+.steps li{border-top:3px solid var(--act);padding-top:14px}.steps p{margin-top:6px;font-size:16px}
+.steps code{font:14px ui-monospace,Consolas,monospace;color:var(--soft)}
+footer{background:var(--blue);color:#fff}footer .in{display:flex;flex-wrap:wrap;gap:18px 40px;justify-content:space-between;align-items:center}
+footer a.go{background:#fff;color:var(--blue);font-weight:700;text-decoration:none;border-radius:8px;padding:12px 20px}
+footer :focus-visible{outline-color:var(--sun)}
+@media(max-width:900px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){#hero .in,#calc .in{grid-template-columns:minmax(0,1fr)}#pick{min-height:0}.bar{grid-template-columns:minmax(0,1fr);gap:4px}td{padding-block:8px}th:last-child,td:last-child{width:27%}}
+@media(max-width:460px){.steps{grid-template-columns:minmax(0,1fr);gap:20px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header id="hero" class="band"><div class="in">
+<div>
+<h1>Which domains could pass for yours?</h1>
+<form id="f">
+<label for="domain">Domain to protect</label>
+<input id="domain" value="example.com" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url">
+<button>Scan</button>
+</form>
+<p id="err" role="alert"></p>
+<p id="count"></p>
+<div id="pick" aria-live="polite"></div>
+</div>
+<div>
+<svg id="rings" viewBox="0 0 640 640" role="img" aria-label="Look-alike domains as dots on six rings, one per technique"></svg>
+<div id="tech" role="group" aria-label="Show one technique, from the inner ring outwards"></div>
+<p class="note">Each dot is a look-alike. Large dots are live, yellow ones are medium or high risk. The look-alikes are real output, but DNS answers and dates are simulated here.</p>
+</div>
+</div></header>
+<main>
+<section class="band"><div class="in">
+<div class="top">
+<div><h2>Only new, risky domains raise an alert</h2><p class="soft" id="day"></p></div>
+<div><label class="tick"><input type="checkbox" id="alert">Alerts only</label><button class="solid" id="next">Run tomorrow’s scan</button></div>
+</div>
+<pre id="cmd"></pre>
+<table><thead><tr><th>Domain</th><th>Registered</th><th>Risk</th></tr></thead><tbody id="rows"></tbody></table>
+<p id="none" class="soft" hidden>No new domain with medium or high risk, so the tool stays quiet.</p>
+</div></section>
+<section id="calc" class="band"><div class="in">
+<div>
+<h2>A fresh registration weighs the most</h2>
+<p>Phishing domains are often used soon after they are registered. Move the slider to see how age changes the score of a live look-alike.</p>
+<div class="f"><label for="age">Registered <b id="ageT"></b></label><input type="range" id="age" min="0" max="400" value="12"></div>
+<label class="tick"><input type="checkbox" id="unk">Registration date unknown</label>
+<label class="tick"><input type="checkbox" id="homo">Uses a look-alike character</label>
+</div>
+<div><output id="score" for="age unk homo"></output><div class="track"><i id="fill"></i><span style="left:40%">40 medium</span><span style="left:70%">70 high</span></div><p class="lvl" id="lvl"></p></div>
+</div></section>
+<section class="band"><div class="in">
+<h2>How the Python tool works</h2>
+<ol class="steps" id="steps"></ol>
+</div></section>
+</main>
+<footer class="band"><div class="in">
+<p>Built by <a href="https://github.com/davidbgotten">David Gotten</a> in Python, using only the standard library. This page repeats the generator and scoring rules in JavaScript.</p>
+<a class="go" href="https://github.com/davidbgotten/domain-typosquat-monitor">See the code on GitHub</a>
+</div></footer>
+<script>
+{
+/* Copied from generator.py. */
+const SUFFIXES = ["ac.uk", "co.in", "co.jp", "co.kr", "co.nz", "co.uk", "co.za", "com.au", "com.br", "com.cn", "com.mx", "com.tr", "gov.uk", "me.uk", "net.au", "org.au", "org.uk"];
+const TLDS = ["com", "net", "org", "info", "biz", "io", "co", "app", "online", "site", "xyz", "top", "shop", "live", "me", "cc", "eu", "no", "se", "dk", "de"];
+const GLYPHS = [
+  [["o", ["0"]], ["0", ["o"]], ["l", ["1", "i"]], ["i", ["1", "l"]], ["1", ["l", "i"]], ["m", ["rn", "nn"]], ["rn", ["m"]], ["nn", ["m"]], ["w", ["vv"]], ["vv", ["w"]], ["d", ["cl"]], ["cl", ["d"]], ["g", ["q"]], ["q", ["g"]], ["u", ["v"]], ["v", ["u"]], ["e", ["3"]], ["s", ["5"]], ["a", ["4"]], ["b", ["6"]]],
+  [["a", ["а", "à", "á", "ä", "å"]], ["c", ["с", "ç"]], ["d", ["ԁ"]], ["e", ["е", "é", "è", "ë"]], ["h", ["һ"]], ["i", ["і", "í", "ï"]], ["j", ["ј"]], ["k", ["к"]], ["n", ["ñ"]], ["o", ["о", "ò", "ó", "ö", "ø"]], ["p", ["р"]], ["s", ["ѕ"]], ["u", ["ü", "ú"]], ["x", ["х"]], ["y", ["у", "ý"]]],
+  [["а", ["a"]], ["à", ["a"]], ["á", ["a"]], ["ä", ["a"]], ["å", ["a", "aa"]], ["с", ["c"]], ["ç", ["c"]], ["ԁ", ["d"]], ["е", ["e"]], ["é", ["e"]], ["è", ["e"]], ["ë", ["e"]], ["һ", ["h"]], ["і", ["i"]], ["í", ["i"]], ["ï", ["i"]], ["ј", ["j"]], ["к", ["k"]], ["ñ", ["n"]], ["о", ["o"]], ["ò", ["o"]], ["ó", ["o"]], ["ö", ["o"]], ["ø", ["o", "oe"]], ["р", ["p"]], ["ѕ", ["s"]], ["ü", ["u"]], ["ú", ["u"]], ["х", ["x"]], ["у", ["y"]], ["ý", ["y"]], ["æ", ["ae", "a"]]],
+];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const LABEL = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
+
+function toAscii(d) {
+  if (!/[^\x00-\x7f]/.test(d)) return d;
+  try { return new URL('http://' + d).hostname; } catch { return null; }
+}
+function valid(a) {
+  const ls = a.split('.');
+  return a.length <= 253 && ls.length > 1 && ls.every(l => l.length <= 63 && LABEL.test(l) && (l.slice(2, 4) !== '--' || l.startsWith('xn--')));
+}
+function parse(raw) {
+  let v = raw.trim().toLowerCase().normalize('NFKC').replace(/ß/g, 'ss').replace(/\.$/, '');
+  if (!v) throw Error('Type a domain, such as example.com.');
+  if (/[/:@?#\\ ]/.test(v)) throw Error('Type only the domain, such as example.com.');
+  if (!v.includes('.')) throw Error('Add the ending, such as .com or .no.');
+  if (/(^|\.)xn--/.test(v)) throw Error('Type the domain with its real letters, not as xn--.');
+  const a = toAscii(v);
+  if (!a || !valid(a)) throw Error('That is not a valid domain name.');
+  const ls = v.split('.'), n = SUFFIXES.includes(ls.slice(-2).join('.')) ? 2 : 1;
+  if (ls.length <= n) throw Error('That is only a domain ending. Add a name in front.');
+  return { name: ls.at(-n - 1), suffix: ls.slice(-n).join('.') };
+}
+const VARIANTS = {
+  omission: s => s.map((_, i) => s.slice(0, i).concat(s.slice(i + 1)).join('')),
+  transposition: s => s.slice(1).flatMap((c, i) => c === s[i] ? [] : [s.slice(0, i).concat(c, s[i], s.slice(i + 2)).join('')]),
+  repetition: s => s.flatMap((c, i) => c === '-' ? [] : [s.slice(0, i + 1).concat(c, s.slice(i + 1)).join('')]),
+  homoglyph: s => { const n = s.join(''), out = [];
+    for (const t of GLYPHS) for (let i = 0; i < n.length; i++) for (const [k, rs] of t)
+      if (n.startsWith(k, i)) for (const r of rs) out.push(n.slice(0, i) + r + n.slice(i + k.length));
+    return out; },
+  bitsquat: s => s.flatMap((c, i) => { const o = c.charCodeAt(0), out = [];
+    if (o < 128) for (let b = 0; b < 8; b++) { const f = String.fromCharCode(o ^ (1 << b)); if (/[a-z0-9-]/.test(f)) out.push(s.slice(0, i).concat(f, s.slice(i + 1)).join('')); }
+    return out; }),
+};
+const TECH = ['omission', 'transposition', 'repetition', 'homoglyph', 'bitsquat', 'tld-swap'];
+const TNAME = { omission: 'Missing letter', transposition: 'Swapped letters', repetition: 'Double letter', homoglyph: 'Look-alike character', bitsquat: 'Bit flip', 'tld-swap': 'Other ending' };
+function generate(raw) {
+  const { name, suffix } = parse(raw), seen = new Set([toAscii(name + '.' + suffix)]), out = [];
+  const add = (show, tech) => { const a = toAscii(show); if (!a || !valid(a) || seen.has(a)) return; seen.add(a); out.push({ domain: a, show, tech }); };
+  for (const t of TECH) {
+    if (t === 'tld-swap') TLDS.filter(x => x !== suffix).forEach(x => add(name + '.' + x, t));
+    else VARIANTS[t]([...name]).forEach(v => add(v + '.' + suffix, t));
+  }
+  return out;
+}
+globalThis.demoGenerate = generate;
+
+/* Scoring rules, as in risk.py. age is in days, or null when unknown. */
+const score = (tech, age) => 20 + (age === null ? 10 : age < 30 ? 50 : age < 365 ? 25 : 0) + (tech === 'homoglyph' ? 20 : 0);
+const level = s => s >= 70 ? 'high' : s >= 40 ? 'medium' : 'low';
+
+/* Simulated DNS and registration dates: the same domain always gets the same answer. */
+function hash(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.codePointAt(0), 16777619); h = Math.imul(h ^ h >>> 15, 2246822507); h ^= h >>> 13; return (h >>> 0) / 4294967296; }
+const st = { domain: 'example.com', day: 2, alert: false, tech: '', pick: '' };
+let all = [], live = [];
+function simulate() {
+  all = generate(st.domain).map(c => ({ ...c, from: hash('l' + c.domain) < .11 ? 1 : 0 }));
+  for (let d = 2; d <= st.day; d++) {
+    const free = all.filter(c => !c.from).sort((a, b) => hash(d + a.domain) - hash(d + b.domain));
+    free.slice(0, d % 3 === 0 ? 0 : 2).forEach(c => c.from = d);
+  }
+  for (const c of all) if (c.from) {
+    const h = hash('a' + c.domain), k = hash('k' + c.domain);
+    const base = c.from > 1 ? 1 : k < .1 ? Math.floor(h * 25) + 2 : k < .3 ? 40 + Math.floor(h * 300) : k < .4 ? null : 400 + Math.floor(h * 7000);
+    c.age = base === null ? null : base + st.day - c.from;
+    c.score = score(c.tech, c.age); c.isNew = c.from === st.day;
+    c.ip = '192.0.2.' + (1 + Math.floor(hash('i' + c.domain) * 253));
+  }
+  live = all.filter(c => c.from).sort((a, b) => b.score - a.score || b.isNew - a.isNew);
+}
+const dateOf = age => { if (age === null) return 'unknown'; const d = new Date(); d.setDate(d.getDate() + st.day - 2 - age); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const ago = n => n === 0 ? 'today' : n === 1 ? '1 day ago' : n < 365 ? n + ' days ago' : n < 730 ? 'over a year ago' : Math.floor(n / 365) + ' years ago';
+function marked(show) {
+  const { name, suffix } = parse(st.domain), t = [...(name + '.' + suffix)], s = [...show];
+  let a = 0, b = 0;
+  while (a < s.length && a < t.length && s[a] === t[a]) a++;
+  while (b < s.length - a && b < t.length - a && s[s.length - 1 - b] === t[t.length - 1 - b]) b++;
+  const mid = s.slice(a, s.length - b).join('');
+  return esc(s.slice(0, a).join('')) + (mid ? `<mark>${esc(mid)}</mark>` : '') + esc(s.slice(s.length - b).join(''));
+}
+function drawPick() {
+  const c = all.find(x => x.domain === st.pick);
+  if (!c) { $('pick').innerHTML = '<p>Select a dot to see how it was made.</p>'; return; }
+  const row = (a, b, k = '') => `<dt class="${k}">${a}</dt><dd class="${k}">${b}</dd>`;
+  const age = c.age;
+  $('pick').innerHTML = `<strong>${marked(c.show)}</strong><p>${TNAME[c.tech]}${c.domain !== c.show ? ', in DNS as ' + esc(c.domain) : ''}</p>` + (c.from
+    ? `<dl>${row('Live in DNS at ' + c.ip, 20)}${row(age === null ? 'Registration date unknown' : 'Registered ' + ago(age), age === null ? '+10' : age < 30 ? '+50' : age < 365 ? '+25' : '+0')}${c.tech === 'homoglyph' ? row('Look-alike character', '+20') : ''}${row('Risk, ' + level(c.score), c.score, 'sum')}</dl>`
+    : '<p>Not live in DNS, so it gets no score yet.</p>');
+}
+function drawRings(anim) {
+  const R = [84, 126, 168, 210, 252, 296];
+  let s = '', hits = '';
+  TECH.forEach((t, r) => {
+    const cs = all.filter(c => c.tech === t), dim = st.tech && st.tech !== t, m = Math.min(1, Math.PI * R[r] / (Math.max(cs.length, 1) * 11));
+    s += `<g opacity="${dim ? .18 : 1}" style="animation-delay:${r * 90}ms"><circle cx="320" cy="320" r="${R[r]}" fill="none" stroke="#fff" stroke-opacity=".3"/>`;
+    cs.forEach((c, i) => {
+      const a = (i + .5) / cs.length * 2 * Math.PI - Math.PI / 2 + r * .35, x = (320 + R[r] * Math.cos(a)).toFixed(1), y = (320 + R[r] * Math.sin(a)).toFixed(1);
+      const hot = c.from && c.score >= 40, rad = (c.from ? (c.score >= 70 ? 13 : 10) : 4.5) * m;
+      if (c.from && c.isNew) s += `<circle class="new" cx="${x}" cy="${y}" r="${rad + 6}" fill="none" stroke="${hot ? '#ffd23f' : '#fff'}" stroke-width="2.5"/>`;
+      if (c.domain === st.pick) s += `<circle cx="${x}" cy="${y}" r="${rad + 11}" fill="none" stroke="#fff" stroke-width="3"/>`;
+      s += `<circle class="d" cx="${x}" cy="${y}" r="${rad.toFixed(1)}" fill="${hot ? '#ffd23f' : c.from ? '#fff' : '#a9b8ff'}"/>`;
+      if (!dim) hits += `<circle class="hit" data-d="${esc(c.domain)}" cx="${x}" cy="${y}" r="${Math.max(rad + 5, 15 * m)}"><title>${esc(c.show)}</title></circle>`;
+    });
+    s += '</g>';
+  });
+  const { name, suffix } = parse(st.domain), full = name + '.' + suffix, fs = Math.min(22, 165 / full.length);
+  $('rings').innerHTML = s + `<circle cx="320" cy="320" r="60" fill="#fff"/><text x="320" y="320" text-anchor="middle" dominant-baseline="central" font-size="${Math.min(fs, 19)}" font-weight="700" fill="#2342c4">${esc(full)}</text>` + hits;
+  $('rings').classList.toggle('go', !!anim);
+}
+function draw(anim) {
+  const hot = live.filter(c => c.score >= 40), show = live.filter(c => !st.tech || c.tech === st.tech), alerts = show.filter(c => c.isNew && c.score >= 40);
+  $('count').textContent = `${all.length} look-alikes, ${live.length} live, ${hot.length} worth a closer look.`;
+  $('tech').innerHTML = TECH.map(t => `<button type="button" data-t="${t}" aria-pressed="${st.tech === t}">${TNAME[t]} ${all.filter(c => c.tech === t).length}</button>`).join('');
+  $('day').textContent = `Scan ${st.day}. Domains found in an earlier scan are remembered. Simulated data.`;
+  const { name, suffix } = parse(st.domain);
+  $('cmd').innerHTML = `$ typosquat-monitor check ${esc(name + '.' + suffix)}${st.tech ? ' -t ' + st.tech : ''}${st.alert ? ' --alert' : ''}\n` + (st.alert ? `exit code <b>${alerts.length ? 3 : 0}</b>, ${alerts.length} new ${alerts.length === 1 ? 'alert' : 'alerts'}` : `${show.length} live, <b>${show.filter(c => c.isNew).length} new</b>`);
+  const rows = st.alert ? alerts : show;
+  $('rows').innerHTML = rows.map(c => `<tr><td><button type="button" data-d="${esc(c.domain)}">${esc(c.show)}</button>${c.isNew ? '<span class="tag">New</span>' : ''}</td><td>${dateOf(c.age)}</td><td><div class="bar"><span>${c.score} ${level(c.score)}</span><i class="${c.score >= 40 ? 'hot' : ''}" style="width:${c.score}%"></i></div></td></tr>`).join('');
+  $('none').hidden = rows.length > 0;
+  $('none').textContent = st.alert ? 'No new domain with medium or high risk, so the tool stays quiet.' : 'No live look-alikes in this simulation.';
+  document.querySelector('table').hidden = !rows.length;
+  drawPick(); drawRings(anim);
+}
+function scan(anim) { simulate(); const best = live.find(c => c.isNew && c.score >= 40) || live[0]; st.pick = best ? best.domain : ''; draw(anim); }
+$('f').addEventListener('submit', e => { e.preventDefault();
+  try { parse($('domain').value); } catch (x) { $('err').textContent = x.message; return; }
+  $('err').textContent = ''; st.domain = $('domain').value; st.day = 2; st.tech = ''; scan(true); });
+$('tech').addEventListener('click', e => { const t = e.target.dataset.t; if (!t) return; st.tech = st.tech === t ? '' : t; draw(); $('tech').querySelector(`[data-t="${t}"]`).focus(); });
+$('rings').addEventListener('click', e => { if (e.target.dataset.d) { st.pick = e.target.dataset.d; drawPick(); drawRings(); } });
+$('rows').addEventListener('click', e => { if (e.target.dataset.d) { st.pick = e.target.dataset.d; drawPick(); drawRings(); $('pick').scrollIntoView({ block: 'center' }); } });
+$('alert').addEventListener('change', e => { st.alert = e.target.checked; draw(); });
+$('next').addEventListener('click', () => { st.day++; scan(true); });
+
+function calc() {
+  const n = +$('age').value, unk = $('unk').checked, s = score($('homo').checked ? 'homoglyph' : '', unk ? null : n);
+  $('ageT').textContent = unk ? 'on an unknown date' : ago(n);
+  $('age').disabled = unk; $('score').textContent = s; $('fill').style.width = s + '%';
+  $('lvl').textContent = { high: 'High risk, look at it now', medium: 'Medium risk, worth a check', low: 'Low risk, just remember it' }[level(s)];
+}
+['age', 'unk', 'homo'].forEach(i => $(i).addEventListener('input', calc));
+$('steps').innerHTML = [
+  ['Generate', 'generator.py', 'Makes the look-alikes offline, so nothing is contacted.'],
+  ['Resolve', 'resolver.py', 'Asks DNS which of them are live.'],
+  ['Date', 'rdap.py', 'Asks RDAP, the successor to WHOIS, when each one was registered.'],
+  ['Score', 'risk.py', 'Adds up the signals to a number from 0 to 100.'],
+  ['Remember', 'storage.py', 'Saves findings in SQLite, so each domain alerts only once.'],
+].map(([h, f, p]) => `<li><h3>${h}</h3><code>${f}</code><p>${p}</p></li>`).join('');
+
+scan(true);
+calc();
+}
+</script>
+</body>
+</html>
