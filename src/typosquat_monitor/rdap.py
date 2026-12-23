@@ -1,6 +1,7 @@
 import json
 import urllib.request
 from datetime import datetime, timezone
+from http.client import HTTPException
 
 RDAP_URL = "https://rdap.org/domain/"
 
@@ -17,6 +18,6 @@ def registration_date(domain: str) -> datetime | None:
                 if date.tzinfo is None:
                     date = date.replace(tzinfo=timezone.utc)
                 return date
-    except (OSError, ValueError):
+    except (OSError, HTTPException, ValueError, TypeError, AttributeError):
         return None
     return None

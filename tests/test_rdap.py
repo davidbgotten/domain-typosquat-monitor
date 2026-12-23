@@ -3,6 +3,7 @@ import json
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
+from http.client import IncompleteRead
 
 import pytest
 from typosquat_monitor import rdap
@@ -66,3 +67,25 @@ def test_handles_incomplete_events(monkeypatch, events, expected) -> None:
     monkeypatch.setattr(urllib.request, "urlopen", lambda url, timeout: fake_response)
 
     assert rdap.registration_date("example.com") == expected
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"[]",
+        b'{"events": null}',
+        b'{"events": [{"eventAction": "registration", "eventDate": null}]}',
+    ],
+)
+def test_returns_none_when_json_has_wrong_shape(monkeypatch, body) -> None:
+    monkeypatch.setattr(urllib.request, "urlopen", lambda url, timeout: io.BytesIO(body))
+
+    assert rdap.registration_date("example.com") is None
+
+
+def test_returns_none_when_answer_is_cut_off(monkeypatch) -> None:
+    def fake(url, timeout):
+        raise IncompleteRead(b"")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+
+    assert rdap.registration_date("example.com") is None
